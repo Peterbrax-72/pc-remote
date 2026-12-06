@@ -28,7 +28,18 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: "aarch64-linux-android,armv7-linux-androideabi" }
       - uses: Swatinem/rust-cache@v2
-      - uses: android-actions/setup-android@v3
+      - name: Prepare Android SDK (preinstalled on the runner)
+        run: |
+          # android-actions/setup-android fails on current runners ("Failed to find package 'tools'"),
+          # and ubuntu-latest already ships the SDK and NDK, so just accept licenses and add what Tauri needs.
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          SM=$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n1)
+          [ -n "$SM" ] || { echo "::error::sdkmanager not found in $SDK"; exit 1; }
+          yes | "$SM" --sdk_root="$SDK" --licenses > /dev/null || true
+          "$SM" --sdk_root="$SDK" "platform-tools" "platforms;android-36" "build-tools;36.0.0" || echo "::warning::could not install extra SDK packages; continuing with the preinstalled ones"
+          ls "$SDK/platforms" "$SDK/build-tools" || true
       - name: Select NDK
         run: |
           echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
