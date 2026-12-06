@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1220" />
+  <title>PC Remote</title>
+  <link rel="stylesheet" href="host.css" />
+  <script>if (/Android/i.test(navigator.userAgent)) location.replace("controller.html");</script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="4" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 18h4M10 14v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="15" y="9" width="6" height="11" rx="1.6" fill="#0b1220" stroke="currentColor" stroke-width="1.8"/></svg>
+      <span>PC Remote</span>
+    </div>
+    <button id="getApp" class="pill" type="button">Get Mobile App</button>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Pair your phone</h2>
+      <div class="pair">
+        <div id="qr" class="qr" aria-label="Pairing QR code"><span class="muted">Starting…</span></div>
+        <div class="pair-side">
+          <div class="label">PIN</div>
+          <div id="pin" class="pin">••••••</div>
+          <div class="label">PC address</div>
+          <select id="ipSel" class="select" aria-label="PC network address"></select>
+          <button id="reset" class="ghost" type="button">New PIN &amp; QR</button>
+        </div>
+      </div>
+      <ol class="steps">
+        <li>Install <b>PC Remote</b> on your phone with <b>Get Mobile App</b> above.</li>
+        <li>Connect the phone to the <b>same Wi-Fi</b> as this PC.</li>
+        <li>Open the app and tap <b>Scan QR</b>, or type the address and PIN.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>What a phone may do</h2>
+      <label class="switch"><input id="allowControl" type="checkbox" checked /><span class="track"></span>
+        <span><b>Control this PC</b><small>Mouse, keyboard, media keys, lock / sleep / shutdown</small></span></label>
+      <label class="switch"><input id="allowView" type="checkbox" checked /><span class="track"></span>
+        <span><b>See this screen</b><small>Live screen view on the phone</small></span></label>
+    </section>
+
+    <section class="card">
+      <h2>Connected devices <span id="count" class="badge">0</span></h2>
+      <ul id="clients" class="clients"><li class="muted">No phone connected yet.</li></ul>
+    </section>
+
+    <p id="status" class="status muted"></p>
+  </main>
+
+  <dialog id="appDialog">
+    <form method="dialog" class="dlg">
+      <h3>Get the mobile app</h3>
+      <p class="muted">Scan with your phone's camera to download the Android app.</p>
+      <div id="appQr" class="qr small"></div>
+      <code id="appLink" class="link"></code>
+      <p id="appHint" class="hint hidden">This link isn't set up yet. It is filled in automatically when the app is built on GitHub.</p>
+      <div class="row">
+        <button id="copyLink" class="ghost" type="button">Copy link</button>
+        <button id="openLink" class="primary" type="button">Open download page</button>
+        <button class="ghost" value="close">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="config.js"></script>
+  <script src="host.js"></script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+[package]
+name = "remote-core"
+version = "0.1.0"
+edition = "2021"
+description = "Server, protocol and OS backends for PC Remote"
+
+[features]
+default = ["os"]
+# Real keyboard/mouse injection and screen capture (enigo + xcap).
+# Tests run with --no-default-features and use fake backends.
+os = ["dep:enigo", "dep:xcap"]
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+sysinfo = "0.37"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+local-ip-address = "0.6"
+rand = "0.9"
+enigo = { version = "0.6", optional = true }
+xcap = { version = "0.9", optional = true }
+
+[dev-dependencies]
+tokio-tungstenite = "0.26"

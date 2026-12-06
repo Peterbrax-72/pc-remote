@@ -1,0 +1,17 @@
+{
+  "name": "pc-remote",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Use your phone as a mouse, keyboard, monitor and touch screen for your PC",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build:windows": "tauri build",
+    "test:core": "cargo test -p remote-core --no-default-features",
+    "check:js": "node --check ui/controller.js && node --check ui/host.js && node --check ui/config.js"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "jsqr": "^1.4.0"
+  }
+}

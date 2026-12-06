@@ -1,0 +1,82 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional: attach the APK to this release tag (e.g. v0.1.0). The tag must exist."
+        required: false
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "aarch64-linux-android,armv7-linux-androideabi" }
+      - uses: Swatinem/rust-cache@v2
+      - uses: android-actions/setup-android@v3
+      - name: Select NDK
+        run: |
+          echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Generate Android project
+        run: |
+          test -f src-tauri/icons/icon.png || { echo "::error::src-tauri/icons/icon.png is missing"; exit 1; }
+          npx tauri icon src-tauri/icons/icon.png
+          npx tauri android init --ci
+      - name: Patch manifest (permissions, LAN cleartext)
+        run: python3 store/android/patch-android.py
+      - name: Build APK
+        run: npx tauri android build --apk --target aarch64 --target armv7
+      - name: Sign APK
+        run: |
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*unsigned*.apk" | grep -i universal | head -n1)
+          [ -n "$APK" ] || APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n1)
+          [ -n "$APK" ] || { echo "::error::No APK was produced"; find src-tauri/gen/android/app/build/outputs || true; exit 1; }
+          echo "Using $APK"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > release.jks
+            KS=release.jks; KP="$KEYSTORE_PASS"; KA="$KEY_ALIAS"
+          else
+            echo "::warning::No signing secrets set. Using a throwaway key: the APK installs, but a later build signed with a different key cannot update it."
+            keytool -genkeypair -keystore release.jks -storepass android -keypass android -alias pcremote \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=PC Remote"
+            KS=release.jks; KP=android; KA=pcremote
+          fi
+          mkdir -p out
+          "$BT/zipalign" -f -p 4 "$APK" out/aligned.apk
+          "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KA" --ks-pass "pass:$KP" --key-pass "pass:$KP" \
+            --out out/PC-Remote-Android.apk out/aligned.apk
+          "$BT/apksigner" verify out/PC-Remote-Android.apk
+          rm -f out/aligned.apk release.jks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PC-Remote-Android
+          path: out/PC-Remote-Android.apk
+      - name: Attach to GitHub release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ inputs.release_tag }}"
+          [ -n "$TAG" ] || TAG="${GITHUB_REF_NAME}"
+          gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 \
+            || gh release create "$TAG" --repo "${{ github.repository }}" --title "PC Remote $TAG" --notes "Automated build" || true
+          gh release upload "$TAG" out/PC-Remote-Android.apk --repo "${{ github.repository }}" --clobber
+          echo "Download link: https://github.com/${{ github.repository }}/releases/latest/download/PC-Remote-Android.apk" >> "$GITHUB_STEP_SUMMARY"

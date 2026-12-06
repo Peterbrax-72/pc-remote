@@ -1,0 +1,96 @@
+name: Windows installer and Store package
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - "ui/**"
+      - "src-tauri/**"
+      - "crates/**"
+      - "package.json"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "store/**"
+      - ".github/workflows/windows-installer.yml"
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  test-core:
+    name: Test core (protocol, auth, server)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p remote-core --no-default-features --locked
+
+  build-nsis:
+    name: Installer (.exe)
+    needs: test-core
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-pc-windows-msvc }
+      - uses: Swatinem/rust-cache@v2
+      - name: Point "Get Mobile App" at this repository
+        shell: pwsh
+        run: (Get-Content ui/config.js) -replace 'OWNER/REPO', '${{ github.repository }}' | Set-Content ui/config.js
+      - run: npm ci
+      - run: npx tauri build --bundles nsis
+      - name: Collect installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          $exe = Get-ChildItem target/release/bundle/nsis/*.exe | Select-Object -First 1
+          if (-not $exe) { Write-Host "::error::No installer was produced."; exit 1 }
+          Copy-Item $exe.FullName out/PC-Remote-Setup.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PC-Remote-Setup
+          path: out/PC-Remote-Setup.exe
+      - name: Attach to GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 \
+            || gh release create "$TAG" --repo "${{ github.repository }}" --title "PC Remote $TAG" --notes "Automated build" || true
+          gh release upload "$TAG" out/PC-Remote-Setup.exe --repo "${{ github.repository }}" --clobber
+
+  build-msix:
+    name: Microsoft Store package (.msix)
+    needs: test-core
+    runs-on: windows-latest
+    env:
+      MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+      MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+      MSIX_PUBLISHER_DISPLAY: ${{ vars.MSIX_PUBLISHER_DISPLAY }}
+      MSIX_APP_DISPLAY_NAME: ${{ vars.MSIX_APP_DISPLAY_NAME }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-pc-windows-msvc }
+      - uses: Swatinem/rust-cache@v2
+      - name: Point "Get Mobile App" at this repository
+        shell: pwsh
+        run: (Get-Content ui/config.js) -replace 'OWNER/REPO', '${{ github.repository }}' | Set-Content ui/config.js
+      - run: npm ci
+      - run: npx tauri build --no-bundle
+      - name: Package MSIX
+        shell: pwsh
+        run: ./store/build-msix.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PC-Remote-MSIX
+          path: out/*.msix
