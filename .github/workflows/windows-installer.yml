@@ -70,11 +70,6 @@ jobs:
     name: Microsoft Store package (.msix)
     needs: test-core
     runs-on: windows-latest
-    env:
-      MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
-      MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
-      MSIX_PUBLISHER_DISPLAY: ${{ vars.MSIX_PUBLISHER_DISPLAY }}
-      MSIX_APP_DISPLAY_NAME: ${{ vars.MSIX_APP_DISPLAY_NAME }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -11,18 +11,21 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $conf = Get-Content (Join-Path $root "src-tauri/tauri.conf.json") -Raw | ConvertFrom-Json
 if (-not $Version) { $Version = $conf.version }
 
-# Store identity from Partner Center (Product identity). Repository variables, if set, override these defaults.
-# Partner Center values are often pasted with braces or quotes ({Name}, "Name"): strip those and spaces.
+# Store identity: read from store/identity.json (copy from Partner Center > Product identity).
+# GitHub repository variables are NOT used any more, so nothing outside the repo can change these values.
+$idFile = Join-Path $PSScriptRoot "identity.json"
+if (-not (Test-Path $idFile)) { Fail "Missing $idFile" }
+$idc = Get-Content $idFile -Raw | ConvertFrom-Json
+# Partner Center shows values in braces or quotes: strip those and spaces.
 function Clean($v) { if ($null -eq $v) { return "" }; return ($v.Trim().Trim('{', '}', '"', "'").Trim()) }
-function Pick($value, $default) { $c = Clean $value; if ([string]::IsNullOrWhiteSpace($c)) { $default } else { $c } }
-$identity  = Pick $env:MSIX_IDENTITY_NAME "Pinchezmedia254.PCMonitorandController"
-$publisher = Pick $env:MSIX_PUBLISHER "CN=7C4B5718-ABC5-44CF-90A7-C6509421DA7E"
-$pubDisp   = Pick $env:MSIX_PUBLISHER_DISPLAY "Pinchezmedia254"
-$display   = Pick $env:MSIX_APP_DISPLAY_NAME "PC Monitor and Controller"
+$identity  = Clean $idc.identityName
+$publisher = Clean $idc.publisher
+$pubDisp   = Clean $idc.publisherDisplayName
+$display   = Clean $idc.appDisplayName
 
-if ($identity -notmatch '^[-.A-Za-z0-9]+$') { Fail "Package identity name '$identity' has characters the Store does not allow (letters, digits, '-' and '.' only). Check the MSIX_IDENTITY_NAME repository variable." }
-if ($publisher -notmatch '^CN=') { Fail "Publisher '$publisher' must start with CN= (copy it from Partner Center > Product identity). Check the MSIX_PUBLISHER repository variable." }
-Write-Host "Packaging as $identity / $publisher / $pubDisp / $display"
+if ($identity -notmatch '^[-.A-Za-z0-9]+$') { Fail "Package identity name '$identity' has characters the Store does not allow (letters, digits, '-' and '.' only). Fix identityName in store/identity.json." }
+if ($publisher -notmatch '^CN=') { Fail "Publisher '$publisher' must start with CN= (copy it from Partner Center > Product identity). Fix publisher in store/identity.json." }
+Write-Host "Packaging as [$identity] / [$publisher] / [$pubDisp] / [$display]"
 
 # 0.1.0 -> 0.1.0.0 (the Store needs 4 parts, and the last part must be 0)
 $parts = @($Version.Split("-")[0].Split("."))
@@ -52,6 +55,7 @@ $manifest = $manifest.Replace("{{PUBLISHER}}", (X $publisher))
 $manifest = $manifest.Replace("{{PUBLISHER_DISPLAY}}", (X $pubDisp))
 $manifest = $manifest.Replace("{{DISPLAY_NAME}}", (X $display))
 $manifest = $manifest.Replace("{{VERSION}}", $msixVersion)
+if ($manifest -match 'Name="\{') { Fail "Manifest still contains a brace in the identity name." }
 [System.IO.File]::WriteAllText((Join-Path $stage "AppxManifest.xml"), $manifest, (New-Object System.Text.UTF8Encoding($false)))
 
 $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
