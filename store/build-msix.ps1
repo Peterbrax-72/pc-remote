@@ -48,14 +48,53 @@ foreach ($a in "Square44x44Logo.png", "Square150x150Logo.png", "StoreLogo.png") 
   Copy-Item $src (Join-Path $stage "Assets/$a")
 }
 
-function X($s) { [System.Security.SecurityElement]::Escape($s) }
-$manifest = Get-Content (Join-Path $PSScriptRoot "AppxManifest.xml.template") -Raw
-$manifest = $manifest.Replace("{{IDENTITY_NAME}}", (X $identity))
-$manifest = $manifest.Replace("{{PUBLISHER}}", (X $publisher))
-$manifest = $manifest.Replace("{{PUBLISHER_DISPLAY}}", (X $pubDisp))
-$manifest = $manifest.Replace("{{DISPLAY_NAME}}", (X $display))
-$manifest = $manifest.Replace("{{VERSION}}", $msixVersion)
-if ($manifest -match 'Name="\{') { Fail "Manifest still contains a brace in the identity name." }
+function X($s) { [System.Security.SecurityElement]::Escape([string]$s) }
+$xId = X $identity
+$xPub = X $publisher
+$xPubDisp = X $pubDisp
+$xDisp = X $display
+
+# The manifest is written here directly (no placeholder replacement), so nothing can leave braces behind.
+$manifest = @"
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap rescap">
+  <Identity Name="$xId" Publisher="$xPub" Version="$msixVersion" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>$xDisp</DisplayName>
+    <PublisherDisplayName>$xPubDisp</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Applications>
+    <Application Id="PCRemote" Executable="pc-remote.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="$xDisp"
+                          Description="Use your phone as a mouse, keyboard, monitor and touch screen for your PC."
+                          BackgroundColor="transparent"
+                          Square150x150Logo="Assets\Square150x150Logo.png"
+                          Square44x44Logo="Assets\Square44x44Logo.png" />
+    </Application>
+  </Applications>
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <Capability Name="privateNetworkClientServer" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
+"@
+
+# Validate what will be packaged and show it in the log.
+try { $doc = [xml]$manifest } catch { Fail "Generated manifest is not valid XML: $_" }
+$nm = $doc.Package.Identity.Name
+Write-Host "Manifest identity: Name=[$nm] Publisher=[$($doc.Package.Identity.Publisher)] Version=[$($doc.Package.Identity.Version)]"
+if ($nm -notmatch '^[-.A-Za-z0-9]+$') { Fail "Manifest identity name [$nm] is not valid. identityName in store/identity.json was [$identity]." }
 [System.IO.File]::WriteAllText((Join-Path $stage "AppxManifest.xml"), $manifest, (New-Object System.Text.UTF8Encoding($false)))
 
 $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
