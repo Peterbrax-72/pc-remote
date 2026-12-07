@@ -11,13 +11,12 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $conf = Get-Content (Join-Path $root "src-tauri/tauri.conf.json") -Raw | ConvertFrom-Json
 if (-not $Version) { $Version = $conf.version }
 
-$identity  = $env:MSIX_IDENTITY_NAME
-$publisher = $env:MSIX_PUBLISHER
-$pubDisp   = $env:MSIX_PUBLISHER_DISPLAY
-$display   = if ($env:MSIX_APP_DISPLAY_NAME) { $env:MSIX_APP_DISPLAY_NAME } else { "PC Remote" }
-if (-not $identity -or -not $publisher -or -not $pubDisp) {
-  Fail "Set the repository variables MSIX_IDENTITY_NAME, MSIX_PUBLISHER and MSIX_PUBLISHER_DISPLAY (Settings > Secrets and variables > Actions > Variables) from Partner Center > Product identity."
-}
+# Store identity from Partner Center (Product identity). Repository variables, if set, override these defaults.
+function Pick($value, $default) { if ([string]::IsNullOrWhiteSpace($value)) { $default } else { $value.Trim() } }
+$identity  = Pick $env:MSIX_IDENTITY_NAME "Pinchezmedia254.PCMonitorandController"
+$publisher = Pick $env:MSIX_PUBLISHER "CN=7C4B5718-ABC5-44CF-90A7-C6509421DA7E"
+$pubDisp   = Pick $env:MSIX_PUBLISHER_DISPLAY "Pinchezmedia254"
+$display   = Pick $env:MSIX_APP_DISPLAY_NAME "PC Monitor and Controller"
 
 # 0.1.0 -> 0.1.0.0 (the Store needs 4 parts, and the last part must be 0)
 $parts = @($Version.Split("-")[0].Split("."))
